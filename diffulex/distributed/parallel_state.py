@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
+import torch
 import torch.distributed as dist
 
 
@@ -228,7 +229,7 @@ def init_process_group(
         timeout=timedelta(seconds=timeout_seconds),
     )
     try:
-        dist.init_process_group(device_id=device_id, **kwargs)
+        dist.init_process_group(device_id=torch.device(f"cuda:{device_id}"), **kwargs)
     except TypeError:
         dist.init_process_group(**kwargs)
 
