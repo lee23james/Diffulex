@@ -7,6 +7,7 @@ from pathlib import Path
 
 MODEL_NAME_CHOICES = [
     "dream",
+    "diffucoder",
     "sdar",
     "sdar_moe",
     "fast_dllm_v2",
