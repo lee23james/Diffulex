@@ -140,9 +140,8 @@ def _chunked_prefill_attn_unified_kernel(
         page_rel_ids = offs_kv_cache_block // PAGE_SIZE
         page_abs_ids = tl.load(
             page_tables_ptr + req_id * page_tables_stride_nreqs + page_rel_ids * page_tables_stride_pages,
-            mask=kv_cache_valid_map,
-            other=-1,
         ).to(tl.int32)
+        page_abs_ids = tl.where(kv_cache_valid_map, page_abs_ids, -1)
         page_offs = offs_kv_cache_block % PAGE_SIZE
         page_token_valid_map = kv_cache_valid_map & (page_abs_ids >= 0)
 
