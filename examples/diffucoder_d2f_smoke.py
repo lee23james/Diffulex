@@ -34,6 +34,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--block-size", type=int, default=32)
     parser.add_argument("--buffer-size", type=int, default=4)
     parser.add_argument("--mask-token-id", type=int, default=151666)
+    parser.add_argument("--add-block-threshold", type=float, default=0.9)
+    parser.add_argument("--semi-complete-threshold", type=float, default=0.95)
+    parser.add_argument("--accept-threshold", type=float, default=0.95)
+    parser.add_argument("--attn-impl", choices=["naive", "triton"], default="naive")
     parser.add_argument("--master-addr", default="127.0.0.1")
     parser.add_argument("--master-port", type=int, default=2333)
     parser.add_argument("--use-tqdm", action="store_true")
@@ -79,8 +83,11 @@ def main() -> None:
         max_num_batched_tokens=args.max_num_batched_tokens,
         block_size=args.block_size,
         buffer_size=args.buffer_size,
+        add_block_threshold=args.add_block_threshold,
+        semi_complete_threshold=args.semi_complete_threshold,
+        accept_threshold=args.accept_threshold,
         enforce_eager=True,
-        attn_impl="naive",
+        attn_impl=args.attn_impl,
         enable_torch_compile=False,
     )
     try:
@@ -93,14 +100,23 @@ def main() -> None:
         outputs = engine.generate([prompt], sampling_params, use_tqdm=args.use_tqdm)
         benchmark_outputs = outputs.to_benchmark_format()
         first = benchmark_outputs[0]
+        token_ids = first["token_ids"]
+        generated_text = engine.tokenizer.decode(token_ids, skip_special_tokens=True)
+        special_token_counts = {
+            "mask": token_ids.count(int(args.mask_token_id)),
+            "pad": token_ids.count(int(getattr(engine.tokenizer, "pad_token_id", -1))),
+            "im_end": token_ids.count(151645),
+        }
         result = {
             "model_path": str(model_path),
             "lora_path": str(lora_path),
             "prompt": args.prompt,
             "formatted_prompt": prompt,
-            "generated_text": first["text"],
+            "generated_text": generated_text,
+            "raw_generated_text": first["text"],
             "full_text": first["full_text"],
-            "token_ids": first["token_ids"],
+            "token_ids": token_ids,
+            "special_token_counts": special_token_counts,
             "nfe": first["nfe"],
             "tpf": outputs.tpf,
             "ttft": outputs.ttft,

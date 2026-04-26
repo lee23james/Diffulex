@@ -79,12 +79,7 @@ class SamplerBase(nn.Module):
             except Exception:
                 initial_confidence, x0 = probs.max(dim=-1)
         else:
-            max_logits = logits.max(dim=-1).values
-            tie_mask = logits == max_logits.unsqueeze(-1)
-            # Greedy decode should be deterministic even when bf16 quantization makes
-            # multiple vocab entries exactly tie for top-1. Prefer the highest token id
-            # among the surviving logits after sanitization and masking.
-            x0 = logits.size(-1) - 1 - tie_mask.flip(dims=[-1]).to(torch.int32).argmax(dim=-1)
+            x0 = torch.argmax(logits, dim=-1)
             initial_confidence = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
 
         confidence = initial_confidence.clone()

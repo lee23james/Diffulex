@@ -1,3 +1,5 @@
+import os
+
 import torch
 import triton
 import triton.language as tl
@@ -43,6 +45,7 @@ def _autotune_chunked_prefill_kernel(fn):
             "DLLM_BLOCK_SIZE",
             "IS_BLOCK_CAUSAL",
             "IS_PREFIX_FULL",
+            "IS_PREFILL",
         ],
         prune_configs_by={"early_config_prune": _prune_chunked_prefill_configs},
     )(fn)
@@ -96,6 +99,7 @@ def _chunked_prefill_attn_unified_kernel(
     DLLM_BLOCK_SIZE: tl.constexpr,
     IS_BLOCK_CAUSAL: tl.constexpr,
     IS_PREFIX_FULL: tl.constexpr,
+    IS_PREFILL: tl.constexpr,
 ):
     req_id = tl.program_id(0)
     head_id = tl.program_id(1)
@@ -198,8 +202,7 @@ def _chunked_prefill_attn_unified_kernel(
     if IS_BLOCK_CAUSAL and not IS_PREFIX_FULL:
         loop_range = block_causal_range
     elif IS_BLOCK_CAUSAL and IS_PREFIX_FULL:
-        is_prefilling = status == 0
-        if is_prefilling:
+        if IS_PREFILL:
             loop_range = full_range
         else:
             loop_range = block_causal_range
@@ -229,7 +232,7 @@ def _chunked_prefill_attn_unified_kernel(
             ]
             score_mask = score_valid_mask & score_block_mask
         elif IS_BLOCK_CAUSAL and IS_PREFIX_FULL:
-            if is_prefilling:
+            if IS_PREFILL:
                 score_pure_prefix_mask = (offs_q_block < prefix_len)[:, None] & (offs_kv_block < prefix_len)[None, :]
                 score_padded_causal_mask = ((offs_q_block >= prefix_len) & (offs_q_block < padded_prefix_len))[
                     :, None
@@ -280,6 +283,17 @@ _chunked_prefill_attn_unified_kernel_autotuned = _autotune_chunked_prefill_kerne
     _chunked_prefill_attn_unified_kernel
 )
 
+STABLE_CHUNKED_PREFILL_CONFIG = {
+    "BLOCK_M": 64,
+    "BLOCK_N": 64,
+    "num_warps": 4,
+    "num_stages": 2,
+}
+
+
+def _use_chunked_prefill_autotune() -> bool:
+    return os.environ.get("DIFFULEX_ENABLE_CHUNKED_PREFILL_AUTOTUNE", "0") == "1"
+
 
 def _run_chunked_prefill_attn_unified_kernel(
     q: torch.Tensor,
@@ -299,10 +313,18 @@ def _run_chunked_prefill_attn_unified_kernel(
     softmax_scale = 1.0 / head_dim**0.5
     page_size = k_cache.shape[1]
     num_reqs = attn_metadata.cu_seqlens_q.shape[0] - 1
+    is_prefill = bool(attn_metadata.is_prefill and all(attn_metadata.is_prefill))
 
     grid = lambda meta: (num_reqs, num_heads, triton.cdiv(int(attn_metadata.max_seqlen_q), meta["BLOCK_M"]))
 
-    _chunked_prefill_attn_unified_kernel_autotuned[grid](
+    kernel = (
+        _chunked_prefill_attn_unified_kernel_autotuned
+        if _use_chunked_prefill_autotune()
+        else _chunked_prefill_attn_unified_kernel
+    )
+    launch_config = {} if _use_chunked_prefill_autotune() else STABLE_CHUNKED_PREFILL_CONFIG
+
+    kernel[grid](
         q,
         k,
         v,
@@ -330,6 +352,8 @@ def _run_chunked_prefill_attn_unified_kernel(
         DLLM_BLOCK_SIZE=attn_metadata.block_size,
         IS_BLOCK_CAUSAL=attn_metadata.is_block_causal,
         IS_PREFIX_FULL=attn_metadata.is_prefix_full,
+        IS_PREFILL=is_prefill,
+        **launch_config,
     )
     return o
 

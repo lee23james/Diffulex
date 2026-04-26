@@ -141,17 +141,8 @@ class MultiBlockSchedulerTemplate(EditSchedulerMixin, SchedulerBase):
             update_auto_max_nfe = getattr(req, "update_auto_max_nfe", None)
             if callable(update_auto_max_nfe):
                 update_auto_max_nfe()
-            if (
-                req.max_new_tokens_reached
-                or req.max_model_len_reached
-                or req.max_nfe_reached
-                or req.max_repetition_run_reached
-            ):
-                if req.max_new_tokens_reached:
-                    reason = "max_new_tokens_reached"
-                elif req.max_model_len_reached:
-                    reason = "max_model_len_reached"
-                elif req.max_nfe_reached:
+            if req.max_nfe_reached or req.max_repetition_run_reached:
+                if req.max_nfe_reached:
                     reason = "max_nfe_reached"
                 else:
                     reason = "max_repetition_run_reached"
