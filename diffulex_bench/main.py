@@ -305,6 +305,12 @@ def run_benchmark(config: BenchmarkConfig) -> None:
     if config.eval.confirm_run_unsafe_code:
         sys.argv.extend(["--confirm_run_unsafe_code"])
 
+    if config.eval.apply_chat_template:
+        sys.argv.extend(["--apply_chat_template"])
+
+    if config.eval.fewshot_as_multiturn:
+        sys.argv.extend(["--fewshot_as_multiturn"])
+
     # Add any additional lm_eval arguments from config if needed
     # For now, we use default batch_size=1
 

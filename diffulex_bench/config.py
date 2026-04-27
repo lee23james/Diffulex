@@ -106,7 +106,7 @@ class EngineConfig:
     # Model and weights
     model_path: str
     tokenizer_path: Optional[str] = None
-    model_name: str = "dream"  # Options: dream, sdar, fast_dllm_v2, llada
+    model_name: str = "dream"  # Options: dream, diffucoder, sdar, fast_dllm_v2, llada
     decoding_strategy: str = "d2f"  # Options: d2f, multi_bd
     sampling_mode: str = "naive"  # Options: naive, edit
     mask_token_id: int = 151666
@@ -236,6 +236,8 @@ class EvalConfig:
     max_repetition_run: Optional[int] = None
     ignore_eos: bool = False
     add_bos_token: Optional[bool] = None  # Base model: False; Instruct/chat: True
+    apply_chat_template: bool = False
+    fewshot_as_multiturn: bool = False
 
     # Output configuration
     output_dir: str = "benchmark_results"
